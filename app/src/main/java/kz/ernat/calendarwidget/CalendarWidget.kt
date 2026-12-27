@@ -1,8 +1,11 @@
 package kz.ernat.calendarwidget
 
+import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -13,89 +16,93 @@ import java.util.Calendar
 
 class CalendarWidget : AppWidgetProvider() {
 
+    companion object {
+        const val ACTION_PREV = "kz.ernat.calendarwidget.PREV"
+        const val ACTION_NEXT = "kz.ernat.calendarwidget.NEXT"
+        const val PREFS = "calendar_prefs"
+        const val KEY_OFFSET = "month_offset"
+    }
+
     override fun onUpdate(
         context: Context,
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
         for (id in appWidgetIds) {
-            val views = RemoteViews(context.packageName, R.layout.widget_calendar)
-            views.setImageViewBitmap(R.id.calendar_image, drawCalendar())
-            appWidgetManager.updateAppWidget(id, views)
+            updateWidget(context, appWidgetManager, id)
         }
     }
 
-    private fun drawCalendar(): Bitmap {
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        var offset = prefs.getInt(KEY_OFFSET, 0)
+        when (intent.action) {
+            ACTION_PREV -> offset -= 1
+            ACTION_NEXT -> offset += 1
+            else -> return
+        }
+        prefs.edit().putInt(KEY_OFFSET, offset).apply()
+        val manager = AppWidgetManager.getInstance(context)
+        val ids = manager.getAppWidgetIds(ComponentName(context, CalendarWidget::class.java))
+        for (id in ids) {
+            updateWidget(context, manager, id)
+        }
+    }
+
+    private fun pending(context: Context, action: String, code: Int): PendingIntent {
+        val intent = Intent(context, CalendarWidget::class.java)
+        intent.action = action
+        return PendingIntent.getBroadcast(
+            context, code, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun updateWidget(context: Context, manager: AppWidgetManager, id: Int) {
+        val offset = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getInt(KEY_OFFSET, 0)
+        val views = RemoteViews(context.packageName, R.layout.widget_calendar)
+        views.setImageViewBitmap(R.id.calendar_image, drawCalendar(offset))
+        views.setOnClickPendingIntent(R.id.btn_prev, pending(context, ACTION_PREV, 1))
+        views.setOnClickPendingIntent(R.id.btn_next, pending(context, ACTION_NEXT, 2))
+        manager.updateAppWidget(id, views)
+    }
+
+    private fun drawCalendar(offset: Int): Bitmap {
         val w = 700
-        val h = 640
+        val h = 700
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
 
         val bg = Paint(Paint.ANTI_ALIAS_FLAG)
         bg.color = Color.parseColor("#1C1C1E")
-        c.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), 60f, 60f, bg)
+        c.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), 70f, 70f, bg)
 
         val now = Calendar.getInstance()
-        val today = now.get(Calendar.DAY_OF_MONTH)
-        val month = now.get(Calendar.MONTH)
-        val year = now.get(Calendar.YEAR)
+        val todayY = now.get(Calendar.YEAR)
+        val todayM = now.get(Calendar.MONTH)
+        val todayD = now.get(Calendar.DAY_OF_MONTH)
+
+        val shown = Calendar.getInstance()
+        shown.set(Calendar.DAY_OF_MONTH, 1)
+        shown.add(Calendar.MONTH, offset)
+        val year = shown.get(Calendar.YEAR)
+        val month = shown.get(Calendar.MONTH)
 
         val months = arrayOf(
             "янв.", "фев.", "март", "апр.", "май", "июнь",
             "июль", "авг.", "сен.", "окт.", "ноя.", "дек."
         )
 
+        // Заголовок: месяц белым, год красным
         val title = Paint(Paint.ANTI_ALIAS_FLAG)
-        title.textAlign = Paint.Align.CENTER
-        title.textSize = 44f
+        title.textSize = 46f
         title.isFakeBoldText = true
+        val mText = months[month]
+        val yText = " " + year.toString()
+        val total = title.measureText(mText) + title.measureText(yText)
+        var x = (w - total) / 2f
         title.color = Color.WHITE
-        c.drawText(months[month], w / 2f - 70f, 70f, title)
-        title.color = Color.parseColor("#FF3B30")
-        c.drawText(year.toString(), w / 2f + 90f, 70f, title)
-
-        val head = Paint(Paint.ANTI_ALIAS_FLAG)
-        head.textAlign = Paint.Align.CENTER
-        head.textSize = 32f
-        head.color = Color.parseColor("#8E8E93")
-        val days = arrayOf("П", "В", "С", "Ч", "П", "С", "В")
-        val colW = w / 7f
-        for (i in 0..6) {
-            if (i == 6) head.color = Color.parseColor("#0A84FF")
-            c.drawText(days[i], colW * i + colW / 2, 130f, head)
-        }
-
-        val first = Calendar.getInstance()
-        first.set(year, month, 1)
-        val offset = (first.get(Calendar.DAY_OF_WEEK) + 5) % 7
-        val total = first.getActualMaximum(Calendar.DAY_OF_MONTH)
-
-        val num = Paint(Paint.ANTI_ALIAS_FLAG)
-        num.textAlign = Paint.Align.CENTER
-        num.textSize = 36f
-        val circle = Paint(Paint.ANTI_ALIAS_FLAG)
-        circle.color = Color.parseColor("#0A84FF")
-
-        val rowH = 80f
-        for (d in 1..total) {
-            val idx = offset + d - 1
-            val col = idx % 7
-            val row = idx / 7
-            val cx = colW * col + colW / 2
-            val cy = 200f + rowH * row
-            if (d == today) {
-                c.drawRoundRect(
-                    RectF(cx - 36f, cy - 42f, cx + 36f, cy + 24f),
-                    18f, 18f, circle
-                )
-                num.color = Color.WHITE
-                num.isFakeBoldText = true
-            } else {
-                num.color = if (col == 6) Color.parseColor("#0A84FF") else Color.WHITE
-                num.isFakeBoldText = false
-            }
-            c.drawText(d.toString(), cx, cy, num)
-        }
-        return bmp
-    }
-}
+        c.drawText(mText, x, 80f, title)
+        x
