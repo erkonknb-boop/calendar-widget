@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
         android:label="Календарь"
         android:icon="@android:drawable/ic_menu_my_calendar">
@@ -19,6 +21,8 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="kz.ernat.calendarwidget.PREV" />
+                <action android:name="kz.ernat.calendarwidget.NEXT" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
