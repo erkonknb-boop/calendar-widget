@@ -95,7 +95,6 @@ class CalendarWidget : AppWidgetProvider() {
             "июль", "авг.", "сен.", "окт.", "ноя.", "дек."
         )
 
-        // Заголовок: месяц белым, год красным
         val title = Paint(Paint.ANTI_ALIAS_FLAG)
         title.textSize = 46f
         title.isFakeBoldText = true
@@ -105,4 +104,92 @@ class CalendarWidget : AppWidgetProvider() {
         var x = (w - total) / 2f
         title.color = Color.WHITE
         c.drawText(mText, x, 80f, title)
-        x
+        x += title.measureText(mText)
+        title.color = Color.parseColor("#FF3B30")
+        c.drawText(yText, x, 80f, title)
+
+        val arrow = Paint(Paint.ANTI_ALIAS_FLAG)
+        arrow.color = Color.WHITE
+        arrow.style = Paint.Style.STROKE
+        arrow.strokeWidth = 8f
+        arrow.strokeCap = Paint.Cap.ROUND
+        c.drawLine(75f, 62f, 55f, 42f, arrow)
+        c.drawLine(55f, 42f, 75f, 22f, arrow)
+        c.drawLine(w - 75f, 62f, w - 55f, 42f, arrow)
+        c.drawLine(w - 55f, 42f, w - 75f, 22f, arrow)
+
+        val head = Paint(Paint.ANTI_ALIAS_FLAG)
+        head.textAlign = Paint.Align.CENTER
+        head.textSize = 30f
+        val days = arrayOf("П", "В", "С", "Ч", "П", "С", "В")
+        val colW = w / 7f
+        for (i in 0..6) {
+            head.color = if (i == 6) Color.parseColor("#0A84FF") else Color.parseColor("#8E8E93")
+            c.drawText(days[i], colW * i + colW / 2, 150f, head)
+        }
+
+        val first = Calendar.getInstance()
+        first.set(year, month, 1, 0, 0, 0)
+        val offsetDays = (first.get(Calendar.DAY_OF_WEEK) + 5) % 7
+        val start = first.clone() as Calendar
+        start.add(Calendar.DAY_OF_MONTH, -offsetDays)
+
+        val num = Paint(Paint.ANTI_ALIAS_FLAG)
+        num.textAlign = Paint.Align.CENTER
+        num.textSize = 36f
+        val blue = Paint(Paint.ANTI_ALIAS_FLAG)
+        blue.color = Color.parseColor("#0A84FF")
+        val weekBar = Paint(Paint.ANTI_ALIAS_FLAG)
+        weekBar.color = Color.parseColor("#33FFFFFF")
+
+        val rowH = 88f
+        val gridTop = 190f
+        val cell = start.clone() as Calendar
+        for (row in 0..5) {
+            val rowStart = cell.clone() as Calendar
+            var isThisWeek = false
+            for (col in 0..6) {
+                val t = rowStart.clone() as Calendar
+                t.add(Calendar.DAY_OF_MONTH, col)
+                if (t.get(Calendar.YEAR) == todayY &&
+                    t.get(Calendar.MONTH) == todayM &&
+                    t.get(Calendar.DAY_OF_MONTH) == todayD
+                ) isThisWeek = true
+            }
+            val top = gridTop + rowH * row
+            if (isThisWeek) {
+                c.drawRoundRect(
+                    RectF(20f, top, w - 20f, top + rowH - 8f),
+                    24f, 24f, weekBar
+                )
+            }
+            for (col in 0..6) {
+                val d = cell.get(Calendar.DAY_OF_MONTH)
+                val m = cell.get(Calendar.MONTH)
+                val y = cell.get(Calendar.YEAR)
+                val cx = colW * col + colW / 2
+                val cy = top + 52f
+                val isToday = (y == todayY && m == todayM && d == todayD)
+                val inMonth = (m == month)
+                if (isToday) {
+                    c.drawRoundRect(
+                        RectF(cx - 36f, top + 2f, cx + 36f, top + rowH - 10f),
+                        20f, 20f, blue
+                    )
+                    num.color = Color.WHITE
+                    num.isFakeBoldText = true
+                } else {
+                    num.isFakeBoldText = false
+                    num.color = when {
+                        !inMonth -> Color.parseColor("#636366")
+                        col == 6 -> Color.parseColor("#0A84FF")
+                        else -> Color.WHITE
+                    }
+                }
+                c.drawText(d.toString(), cx, cy, num)
+                cell.add(Calendar.DAY_OF_MONTH, 1)
+            }
+        }
+        return bmp
+    }
+}
